@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "meta": {"title": "Checkout com Pix", "subtitle": "Pagamento instantâneo no app", "lang": "pt-BR",
+           "status": "proposta", "owner": "Squad Pagamentos", "date": "2026-12-22", "sources": ["docs/rfc-pix.md"]},
+  "business": {
+    "summary": "Adicionar Pix como forma de pagamento no checkout para reduzir abandono e custo de transação. Precisamos decidir o PSP e o prazo de expiração do QR Code até 15/01.",
+    "problem": "Hoje só aceitamos cartão; 18% dos carrinhos são abandonados no pagamento e a taxa média do cartão é 3,2%.",
+    "impact": ["Reduzir abandono no pagamento", "Reduzir custo por transação", "Recebimento em segundos (melhor fluxo de caixa)"],
+    "decisions": [
+      {"decision": "Escolher o PSP (provedor de Pix)", "owner": "CTO", "due": "15/01", "status": "aberta"},
+      {"decision": "Expiração do QR Code: 15 ou 30 min", "owner": "PM", "due": "10/01", "status": "aberta"}],
+    "risks": [
+      {"risk": "Webhook do PSP atrasar e pedido ficar pendente", "probability": "média", "impact": "alto", "mitigation": "Consulta ativa do status a cada 30 s até expirar", "owner": "Tech lead"},
+      {"risk": "Fraude com comprovante falso enviado ao suporte", "probability": "baixa", "impact": "médio", "mitigation": "Confirmar só pelo status do PSP, nunca por comprovante", "owner": "Operações"},
+      {"risk": "Indisponibilidade do PSP em horário de pico", "probability": "baixa", "impact": "alto", "mitigation": "Manter cartão como alternativa e alerta de disponibilidade", "owner": "SRE"}],
+    "metrics": [
+      {"name": "Abandono na etapa de pagamento", "current": "18%", "target": "≤ 12%"},
+      {"name": "Pedidos pagos com Pix", "current": "0%", "target": "30% em 90 dias"},
+      {"name": "Tempo até confirmação (p95)", "current": "—", "target": "< 10 s"}],
+    "timeline": [
+      {"phase": "Discovery e escolha do PSP", "when": "jan/2027", "status": "em andamento"},
+      {"phase": "Desenvolvimento", "when": "fev/2027", "status": "planejado"},
+      {"phase": "Beta 10% dos usuários", "when": "mar/2027", "status": "planejado"}],
+    "costs": [{"item": "Tarifa do PSP por transação", "value": "R$ 0,40 a 0,99 (a negociar)"}],
+    "open_questions": ["Devolução (Pix devolução) entra no MVP?", "Precisamos de Pix parcelado?"]
+  },
+  "nodes": [
+    {"id": "cliente", "label": "Cliente escolhe Pix", "type": "start"},
+    {"id": "app", "label": "App de checkout", "type": "ui", "sublabel": "tela de pagamento", "owner": "Mobile"},
+    {"id": "api", "label": "API de Pagamentos", "type": "service", "owner": "Pagamentos", "evidence": ["src/payments/pix.controller.ts:18-64"]},
+    {"id": "psp", "label": "PSP (Pix)", "type": "external", "sublabel": "cria cobrança e QR Code"},
+    {"id": "db", "label": "Banco de pedidos", "type": "db"},
+    {"id": "paga", "label": "Cliente pagou?", "type": "decision"},
+    {"id": "webhook", "label": "Webhook de confirmação", "type": "queue", "evidence": ["src/payments/pix.webhook.ts:10-40"]},
+    {"id": "confirmado", "label": "Pedido confirmado", "type": "end"},
+    {"id": "expirado", "label": "QR expirado", "type": "end", "detail": "Pedido cancelado e estoque liberado"},
+    {"id": "falhapsp", "label": "Erro ao gerar cobrança", "type": "end", "detail": "Oferece cartão como alternativa"}
+  ],
+  "edges": [
+    {"from": "cliente", "to": "app"},
+    {"from": "app", "to": "api", "label": "POST /pix/cobranca"},
+    {"from": "api", "to": "psp", "label": "cria cobrança"},
+    {"from": "psp", "to": "api", "label": "PSP fora do ar", "kind": "failure", "condition": "timeout de 5 s"},
+    {"from": "api", "to": "falhapsp", "label": "erro do PSP", "kind": "failure", "condition": "PSP retorna erro ou timeout"},
+    {"from": "psp", "to": "db", "label": "salva txid"},
+    {"from": "db", "to": "paga", "label": "QR exibido"},
+    {"from": "paga", "to": "webhook", "label": "sim", "kind": "async", "condition": "pagamento recebido"},
+    {"from": "webhook", "to": "confirmado", "label": "atualiza pedido"},
+    {"from": "paga", "to": "expirado", "label": "não em 30 min", "kind": "alt", "condition": "QR expira sem pagamento"}
+  ],
+  "qa": {"extra_scenarios": [{"title": "Webhook duplicado não confirma o pedido duas vezes", "given": "Pedido já confirmado", "steps": ["PSP reenvia o mesmo webhook"], "then": "Nenhuma alteração; resposta 200 idempotente"}],
+         "test_data": ["Chave Pix de sandbox do PSP", "Valores: R$ 0,01, R$ 10,00, R$ 9.999,99"],
+         "out_of_scope": ["Pix parcelado", "Devolução"]},
+  "tech": {"notes": ["Idempotência por txid no webhook", "Validar assinatura do webhook (mTLS ou HMAC do PSP)"],
+           "nfr": [{"name": "Confirmação p95", "target": "< 10 s"}, {"name": "Disponibilidade da API", "target": "99,9%"}]}
+}

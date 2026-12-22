@@ -1,0 +1,24 @@
+{
+  "name": "plugins-llm",
+  "description": "Skills de agentes de IA do Dakson (Cruz), mantidas e versionadas",
+  "owner": {
+    "name": "Dakson Chaves Cruz"
+  },
+  "plugins": [
+    {
+      "name": "dev",
+      "source": "./plugins/dev",
+      "description": "Desenvolvimento: bugs, features, code review, auditorias de segurança (código, MCP, plugins), Go para devs Node/Java e FlowBrief (fluxos para negócio, QA e técnico)"
+    },
+    {
+      "name": "fiscal-br",
+      "source": "./plugins/fiscal-br",
+      "description": "Integrações fiscais e bancárias brasileiras: NF-e, NFS-e Nacional, CT-e/MDF-e, eSocial, CNPJ alfanumérico e CNAB 240/400"
+    },
+    {
+      "name": "dia-a-dia",
+      "source": "./plugins/dia-a-dia",
+      "description": "Skills para o público geral no Brasil: IRPF, MEI, vendedores de marketplace, plano de aula BNCC, concursos, redação do ENEM e TCC para artigo"
+    }
+  ]
+}

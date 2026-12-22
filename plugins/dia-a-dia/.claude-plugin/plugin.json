@@ -1,0 +1,9 @@
+{
+  "name": "dia-a-dia",
+  "version": "1.1.0",
+  "description": "Skills para o público geral no Brasil: IRPF, MEI, vendedores de marketplace, plano de aula BNCC, concursos, redação do ENEM e TCC para artigo",
+  "author": {
+    "name": "Dakson Chaves Cruz"
+  },
+  "repository": "https://github.com/DaksonC/plugins-llm"
+}

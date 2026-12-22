@@ -1,0 +1,8 @@
+# Gerados localmente (não versionar: mantém o repositório pequeno)
+dist/
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+node_modules/
