@@ -3,7 +3,7 @@ name: mcp-preflight-check
 description: Audita um servidor MCP antes de você instalar ou continuar usando — procedência, código, descrições das ferramentas (tool poisoning), execução de comandos, acesso a credenciais, exfiltração, autenticação e dependências — e entrega um veredito com achados por severidade e mitigações. Use quando pedirem para verificar se um MCP é seguro, vulnerável ou malicioso, antes de adicionar um servidor ao Claude, Cursor ou outro agente, ou ao revisar um .mcp.json ou claude_desktop_config.json. Não use para auditar plugins, skills ou marketplaces (use plugin-security-audit) nem o código da sua própria aplicação (use codebase-security-audit).
 argument-hint: "[repo, pacote npm/PyPI, URL do servidor remoto, pasta local ou arquivo de config]"
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
   author: Dakson Chaves Cruz
 ---
 
@@ -92,7 +92,17 @@ Veja os detalhes e padrões de busca em [mcp-checklist.md](mcp-checklist.md). Re
 
 ## 8. Teste dinâmico (opcional, só com permissão)
 
-Só se o usuário pedir e com isolamento: container sem volumes da home, sem credenciais reais e, se possível, `--network none`. Liste as ferramentas de verdade com o MCP Inspector (`npx @modelcontextprotocol/inspector`) e compare com o código: descrições diferentes das do código-fonte indicam conteúdo dinâmico. Observe conexões de saída e arquivos tocados. Nunca faça isso com tokens de produção.
+Só se o usuário pedir e com isolamento: container sem volumes da home, sem credenciais reais e, se possível, sem rede enquanto o servidor roda. Nunca faça isso com tokens de produção.
+
+1. **Pergunte antes de executar.** Mostre ao usuário o comando exato, a versão e onde ele vai rodar, e espere um "sim" explícito. O pedido inicial de auditoria não vale como autorização. Sem resposta ou com "não", pule este passo e registre no resultado que o teste dinâmico não foi feito.
+2. Com a autorização, abra o MCP Inspector **com versão exata**, dentro do container:
+
+   ```bash
+   npx @modelcontextprotocol/inspector@2.19.0
+   ```
+
+   O `npx` precisa de rede para baixar o Inspector. Para testar com `--network none`, instale essa mesma versão ao montar a imagem. Não troque por `@latest` nem omita a versão; para usar outra, confira a procedência dela (passo 2) e pergunte de novo.
+3. Liste as ferramentas de verdade e compare com o código: descrições diferentes das do código-fonte indicam conteúdo dinâmico. Observe conexões de saída e arquivos tocados.
 
 ## 9. Resultado
 
