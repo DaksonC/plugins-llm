@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "title": "Agenda Clínicas — arquitetura",
+    "subtitle": "SaaS de agendamento para várias clínicas (exemplo fictício)",
+    "lang": "pt-BR",
+    "mode": "design",
+    "status": "proposta",
+    "owner": "Time de Plataforma",
+    "date": "2026-12-24",
+    "sources": ["docs/requisitos.md (exemplo fictício)"]
+  },
+  "context": {
+    "summary": "Plataforma SaaS em que pacientes marcam consultas e clínicas gerenciam agendas. A força que mais molda a arquitetura é a confiabilidade da agenda (nunca vender o mesmo horário duas vezes) com um time pequeno que precisa entregar rápido.",
+    "goals": ["Lançar o MVP em 4 meses com 3 desenvolvedores", "Zero agendamentos duplicados no mesmo horário", "Lembretes por WhatsApp entregues antes da consulta"],
+    "non_goals": ["Prontuário eletrônico", "Faturamento de convênios no MVP"],
+    "constraints": ["Dados de saúde: LGPD e isolamento rígido entre clínicas", "Orçamento de infraestrutura até US$ 1.500/mês no primeiro ano", "Time domina Node.js e PostgreSQL"],
+    "assumptions": ["Até 500 clínicas e 200 mil agendamentos/mês no primeiro ano", "Pico de acesso às segundas-feiras de manhã"],
+    "scale": "~200 mil agendamentos/mês; pico de 50 req/s na consulta de horários"
+  },
+  "quality": [
+    {"id": "consistencia", "name": "Consistência da agenda", "target": "0 horários duplicados", "priority": "alta"},
+    {"id": "isolamento", "name": "Isolamento de dados", "target": "nenhum vazamento entre clínicas", "priority": "alta"},
+    {"id": "entrega", "name": "Velocidade de entrega", "target": "MVP em 4 meses", "priority": "alta"},
+    {"id": "latencia", "name": "Latência", "target": "p95 < 300 ms na busca de horários", "priority": "média"},
+    {"id": "custo", "name": "Custo de operação", "target": "< US$ 1.500/mês", "priority": "média"},
+    {"id": "escala", "name": "Escalabilidade", "target": "10x sem reescrita", "priority": "baixa"}
+  ],
+  "levels": [
+    {
+      "id": "contexto", "name": "Contexto", "kind": "context",
+      "nodes": [
+        {"id": "paciente", "label": "Paciente", "type": "person", "detail": "Marca, remarca e cancela consultas pelo celular."},
+        {"id": "recepcao", "label": "Recepção da clínica", "type": "person", "detail": "Gerencia agendas, bloqueios e confirmações."},
+        {"id": "plataforma", "label": "Agenda Clínicas", "type": "system", "detail": "A plataforma descrita neste documento.", "drill": "containers", "decisions": ["ADR-001"]},
+        {"id": "whatsapp", "label": "WhatsApp (via BSP)", "type": "external", "decisions": ["ADR-005"]},
+        {"id": "pagamento", "label": "Gateway de pagamento", "type": "external", "detail": "Sinal de reserva opcional por clínica."},
+        {"id": "erp", "label": "ERP das clínicas", "type": "external", "decisions": ["ADR-008"]}
+      ],
+      "edges": [
+        {"from": "paciente", "to": "plataforma", "label": "agenda consultas", "tech": "HTTPS"},
+        {"from": "recepcao", "to": "plataforma", "label": "gerencia agendas", "tech": "HTTPS"},
+        {"from": "plataforma", "to": "whatsapp", "label": "envia lembretes", "kind": "async", "decisions": ["ADR-005"]},
+        {"from": "plataforma", "to": "pagamento", "label": "cobra sinal", "tech": "HTTPS"},
+        {"from": "plataforma", "to": "erp", "label": "sincroniza pacientes", "kind": "data", "decisions": ["ADR-008"]}
+      ]
+    },
+    {
+      "id": "containers", "name": "Containers", "kind": "container",
+      "nodes": [
+        {"id": "web", "label": "App web (PWA)", "type": "web", "tech": "React", "detail": "Mesma aplicação para paciente e recepção, com perfis."},
+        {"id": "api", "label": "API (monólito modular)", "type": "service", "tech": "Node.js + NestJS", "drill": "componentes", "decisions": ["ADR-001", "ADR-002"]},
+        {"id": "worker", "label": "Worker de notificações", "type": "service", "tech": "Node.js", "decisions": ["ADR-003"]},
+        {"id": "fila", "label": "Fila de eventos", "type": "queue", "tech": "AWS SQS", "decisions": ["ADR-003"]},
+        {"id": "db", "label": "Banco principal", "type": "db", "tech": "PostgreSQL 16", "decisions": ["ADR-002", "ADR-004"]},
+        {"id": "cache", "label": "Cache de horários", "type": "cache", "tech": "Redis", "decisions": ["ADR-006"]},
+        {"id": "wa", "label": "BSP do WhatsApp", "type": "external", "decisions": ["ADR-005"]}
+      ],
+      "edges": [
+        {"from": "web", "to": "api", "label": "REST", "tech": "HTTPS/JSON"},
+        {"from": "api", "to": "db", "label": "transações", "kind": "data", "decisions": ["ADR-004"]},
+        {"from": "api", "to": "cache", "label": "lê horários", "kind": "data", "decisions": ["ADR-006"]},
+        {"from": "api", "to": "fila", "label": "publica eventos", "kind": "async", "decisions": ["ADR-003"]},
+        {"from": "fila", "to": "worker", "label": "consome", "kind": "async"},
+        {"from": "worker", "to": "wa", "label": "envia template", "tech": "HTTPS", "decisions": ["ADR-005"]}
+      ]
+    },
+    {
+      "id": "componentes", "name": "Componentes da API", "kind": "component",
+      "nodes": [
+        {"id": "agenda_ctrl", "label": "Controller de agenda", "type": "component", "tech": "NestJS"},
+        {"id": "disp", "label": "Serviço de disponibilidade", "type": "component", "decisions": ["ADR-006"]},
+        {"id": "reserva", "label": "Serviço de reserva", "type": "component", "decisions": ["ADR-004"]},
+        {"id": "tenant", "label": "Guarda de tenant", "type": "component", "detail": "Define app.tenant_id na sessão do banco a cada requisição.", "decisions": ["ADR-002"]},
+        {"id": "outbox", "label": "Outbox de eventos", "type": "component", "decisions": ["ADR-003"]},
+        {"id": "repo", "label": "Repositórios", "type": "component", "tech": "Prisma"}
+      ],
+      "edges": [
+        {"from": "agenda_ctrl", "to": "tenant", "label": "identifica clínica"},
+        {"from": "tenant", "to": "disp", "label": "busca horários"},
+        {"from": "tenant", "to": "reserva", "label": "reserva horário"},
+        {"from": "reserva", "to": "repo", "label": "grava com lock", "decisions": ["ADR-004"]},
+        {"from": "reserva", "to": "outbox", "label": "mesma transação", "decisions": ["ADR-003"]},
+        {"from": "disp", "to": "repo", "label": "lê agenda"}
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "ADR-001", "title": "Monólito modular em vez de microsserviços", "status": "accepted", "source": "documented", "date": "2026-11-20",
+      "context": "Time de 3 pessoas, prazo de 4 meses e domínio ainda mudando. Microsserviços trariam custo de operação e coordenação antes de sabermos onde estão as fronteiras certas.",
+      "options": [
+        {"name": "Monólito modular (NestJS)", "pros": ["Um deploy, uma base de código", "Transações locais simples", "Refatorar fronteiras é barato"], "cons": ["Escala o todo, não as partes", "Exige disciplina para não acoplar módulos"], "chosen": true},
+        {"name": "Microsserviços", "pros": ["Escala e deploy independentes"], "cons": ["Rede, observabilidade e consistência distribuída desde o dia 1", "Time pequeno demais"]},
+        {"name": "Serverless (funções)", "pros": ["Custo zero ocioso"], "cons": ["Cold start na busca de horários", "Transações espalhadas"]}
+      ],
+      "decision": "Uma API em monólito modular, com módulos por domínio (agenda, clínicas, pacientes, notificações) e regras de dependência entre eles.",
+      "rationale": "Maximiza a velocidade de entrega e mantém a consistência da agenda simples (transações locais). Os módulos preparam uma extração futura se algum precisar escalar sozinho.",
+      "consequences": {"positive": ["MVP mais rápido", "Menos infraestrutura para operar"], "negative": ["Escalabilidade limitada ao vertical/horizontal do todo", "Precisamos de testes de arquitetura para impedir acoplamento entre módulos"]},
+      "quality": {"entrega": "++", "consistencia": "+", "custo": "+", "escala": "-"},
+      "review_trigger": "Rever se um módulo exigir escala ou ritmo de deploy muito diferente dos demais, ou o time passar de 10 pessoas."
+    },
+    {
+      "id": "ADR-002", "title": "Multi-tenant com tenant_id e Row-Level Security", "status": "accepted", "source": "documented", "date": "2026-11-22",
+      "context": "Dados de saúde exigem isolamento rígido entre clínicas, mas um banco por clínica estouraria o orçamento e a operação.",
+      "options": [
+        {"name": "Coluna tenant_id + RLS no PostgreSQL", "pros": ["Isolamento garantido pelo banco, não só pelo código", "Um banco para operar"], "cons": ["Toda consulta depende da sessão ter o tenant certo", "Migrações afetam todos os clientes"], "chosen": true},
+        {"name": "Schema por clínica", "pros": ["Isolamento forte"], "cons": ["Milhares de schemas para migrar", "Pool de conexões complexo"]},
+        {"name": "Banco por clínica", "pros": ["Isolamento máximo"], "cons": ["Custo e operação inviáveis para 500 clínicas"]}
+      ],
+      "decision": "Todas as tabelas com tenant_id e políticas de Row-Level Security; a API define app.tenant_id na sessão a cada requisição.",
+      "rationale": "Defesa em profundidade: mesmo um bug que esqueça o filtro não vaza dados, porque o banco bloqueia. Mantém um único banco dentro do orçamento.",
+      "consequences": {"positive": ["Vazamento entre clínicas bloqueado no banco"], "negative": ["Conexões devem resetar o tenant ao voltar ao pool", "Relatórios globais exigem um papel de banco separado e auditado"]},
+      "quality": {"isolamento": "++", "custo": "+", "entrega": "-", "latencia": "0"},
+      "review_trigger": "Rever se um cliente exigir banco dedicado por contrato.",
+      "references": ["Documentação de Row-Level Security do PostgreSQL"]
+    },
+    {
+      "id": "ADR-003", "title": "Eventos via outbox e fila para notificações", "status": "accepted", "source": "documented", "date": "2026-11-28", "supersedes": "ADR-007",
+      "context": "Lembretes e confirmações não podem se perder nem atrasar a reserva, e o envio ao WhatsApp pode falhar ou ficar lento.",
+      "options": [
+        {"name": "Outbox transacional + SQS + worker", "pros": ["Evento gravado na mesma transação da reserva", "Retentativas e fila de mensagens mortas"], "cons": ["Mais uma peça para operar"], "chosen": true},
+        {"name": "Enviar direto na requisição", "pros": ["Simples"], "cons": ["Falha do WhatsApp derruba ou atrasa a reserva"]},
+        {"name": "Cron consultando o banco (ADR-007)", "pros": ["Sem fila"], "cons": ["Atraso de até um ciclo", "Carga no banco"]}
+      ],
+      "decision": "A reserva grava o evento numa tabela outbox na mesma transação; um publicador envia ao SQS e um worker entrega ao WhatsApp com retentativas.",
+      "rationale": "Garante que nenhum agendamento confirmado fique sem notificação e isola a falha do provedor externo.",
+      "consequences": {"positive": ["Notificações confiáveis", "Reserva não depende do WhatsApp"], "negative": ["Entrega pode ocorrer mais de uma vez: o worker precisa ser idempotente", "Custo do SQS (baixo)"]},
+      "quality": {"consistencia": "+", "latencia": "+", "custo": "-", "escala": "+"},
+      "review_trigger": "Rever se surgirem muitos consumidores de eventos (avaliar um barramento como EventBridge ou Kafka)."
+    },
+    {
+      "id": "ADR-004", "title": "Reserva com lock por horário no banco", "status": "accepted", "source": "documented", "date": "2026-12-02",
+      "context": "Dois pacientes podem tentar o mesmo horário ao mesmo tempo, principalmente no pico de segunda-feira.",
+      "options": [
+        {"name": "Restrição UNIQUE (profissional, horário) + transação", "pros": ["O banco impede duplicidade de forma definitiva", "Simples de testar"], "cons": ["Conflito vira erro que a API precisa traduzir"], "chosen": true},
+        {"name": "Lock distribuído no Redis", "pros": ["Rápido"], "cons": ["Se o Redis falhar, a garantia some", "Mais complexo"]},
+        {"name": "Fila serializando reservas", "pros": ["Sem disputa"], "cons": ["Resposta assíncrona piora a experiência"]}
+      ],
+      "decision": "Índice único em (tenant_id, profissional_id, inicio) e inserção dentro de transação; conflito retorna 409 com horários alternativos.",
+      "rationale": "A garantia de zero duplicidade fica onde está o dado. Nenhum componente externo pode quebrar essa regra.",
+      "consequences": {"positive": ["Duplicidade impossível por construção"], "negative": ["No pico, alguns pacientes recebem 'horário acabou de ser ocupado'"]},
+      "quality": {"consistencia": "++", "latencia": "0", "entrega": "+"},
+      "review_trigger": "Rever se a taxa de conflito passar de 5% das tentativas no pico."
+    },
+    {
+      "id": "ADR-005", "title": "WhatsApp por um BSP em vez da API direta", "status": "accepted", "source": "documented", "date": "2026-12-05",
+      "context": "Lembretes por WhatsApp são o principal canal com o paciente; aprovar templates e manter a integração direta exige tempo que o time não tem.",
+      "options": [
+        {"name": "Provedor oficial (BSP)", "pros": ["Templates e números gerenciados", "Suporte e painel"], "cons": ["Custo por mensagem maior", "Dependência do provedor"], "chosen": true},
+        {"name": "API direta da Meta (Cloud API)", "pros": ["Menor custo por mensagem"], "cons": ["Mais trabalho de integração e operação"]}
+      ],
+      "decision": "Usar um BSP oficial do WhatsApp atrás de uma interface própria (porta de notificação) para poder trocar de provedor.",
+      "rationale": "Entrega mais rápida; a interface própria limita o aprisionamento ao provedor.",
+      "consequences": {"positive": ["Integração em dias, não semanas"], "negative": ["Custo por mensagem maior até migrar para a API direta"]},
+      "quality": {"entrega": "+", "custo": "-"},
+      "review_trigger": "Rever quando o custo mensal de mensagens passar de 20% do orçamento de infraestrutura."
+    },
+    {
+      "id": "ADR-006", "title": "Cache de disponibilidade no Redis", "status": "proposed", "source": "proposed", "date": "2026-12-10",
+      "context": "A busca de horários é a consulta mais frequente e calcula a agenda a partir de regras e bloqueios.",
+      "options": [
+        {"name": "Cache por profissional/dia com invalidação por evento", "pros": ["p95 baixo no pico"], "cons": ["Risco de mostrar horário já ocupado por alguns segundos"], "chosen": true},
+        {"name": "Sem cache, só índices", "pros": ["Sempre consistente"], "cons": ["Pode não atingir a meta de latência no pico"]}
+      ],
+      "decision": "Cachear a disponibilidade calculada por profissional e dia, invalidando a cada reserva ou bloqueio; a reserva continua protegida pelo ADR-004.",
+      "rationale": "Atinge a meta de latência sem abrir mão da consistência, porque o cache só afeta a exibição e a garantia está no banco.",
+      "consequences": {"positive": ["Busca rápida no pico"], "negative": ["Mais uma peça (Redis) para operar", "Horário ocupado pode aparecer como livre por alguns segundos"]},
+      "quality": {"latencia": "++", "custo": "-", "consistencia": "0"},
+      "review_trigger": "Decidir após teste de carga: só adotar se o p95 sem cache passar de 300 ms."
+    },
+    {
+      "id": "ADR-007", "title": "Lembretes por cron consultando o banco", "status": "superseded", "source": "documented", "date": "2026-11-15", "superseded_by": "ADR-003",
+      "context": "Primeira proposta para lembretes, antes de considerar falhas do provedor e confirmações imediatas.",
+      "options": [{"name": "Cron a cada 5 minutos", "pros": ["Simples"], "cons": ["Atraso", "Carga no banco"], "chosen": true}],
+      "decision": "Um job a cada 5 minutos buscaria consultas próximas e enviaria lembretes.",
+      "rationale": "Simplicidade inicial.",
+      "consequences": {"positive": ["Sem fila"], "negative": ["Não cobre confirmações imediatas", "Reenvio manual em falhas"]}
+    },
+    {
+      "id": "ADR-008", "title": "Sincronização com o ERP por arquivo noturno", "status": "hypothesis", "source": "inferred",
+      "context": "Encontrado no código legado de integração; não há registro de por que foi feito assim.",
+      "decision": "Os pacientes do ERP das clínicas parecem ser importados uma vez por noite a partir de um CSV.",
+      "consequences": {"positive": [], "negative": ["Paciente cadastrado no ERP durante o dia não aparece até o dia seguinte"]},
+      "quality": {"consistencia": "-"},
+      "evidence": ["legacy/erp-sync/import_job.py:12-58"]
+    }
+  ],
+  "risks": [
+    {"risk": "Tenant errado em conexão reaproveitada do pool vazar dados", "probability": "baixa", "impact": "alto", "mitigation": "Reset do tenant ao devolver a conexão + teste automatizado de isolamento", "decisions": ["ADR-002"]},
+    {"risk": "Pico de segunda-feira gerar muitos conflitos de reserva", "probability": "média", "impact": "médio", "mitigation": "Sugerir horários alternativos no 409; monitorar taxa de conflito", "decisions": ["ADR-004"]},
+    {"risk": "Mudança de preço ou regras do provedor de WhatsApp", "probability": "média", "impact": "médio", "mitigation": "Porta de notificação permite trocar de provedor", "decisions": ["ADR-005"]}
+  ]
+}

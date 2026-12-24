@@ -1,7 +1,7 @@
 {
   "name": "dev",
-  "version": "1.1.0",
-  "description": "Desenvolvimento: bugs, features, code review, auditorias de segurança (código, MCP, plugins), Go para devs Node/Java e FlowBrief (fluxos para negócio, QA e técnico)",
+  "version": "1.2.0",
+  "description": "Desenvolvimento: bugs, features, code review, auditorias de segurança (código, MCP, plugins), Go para devs Node/Java, FlowBrief (fluxos para negócio, QA e técnico) e ArchBrief (arquitetura navegável com as decisões)",
   "author": {
     "name": "Dakson Chaves Cruz"
   },

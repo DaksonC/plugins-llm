@@ -8,7 +8,7 @@
     {
       "name": "dev",
       "source": "./plugins/dev",
-      "description": "Desenvolvimento: bugs, features, code review, auditorias de segurança (código, MCP, plugins), Go para devs Node/Java e FlowBrief (fluxos para negócio, QA e técnico)"
+      "description": "Desenvolvimento: bugs, features, code review, auditorias de segurança (código, MCP, plugins), Go para devs Node/Java, FlowBrief (fluxos para negócio, QA e técnico) e ArchBrief (arquitetura navegável com as decisões)"
     },
     {
       "name": "fiscal-br",

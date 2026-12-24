@@ -6,7 +6,7 @@ Skills de agentes de IA (formato `SKILL.md`) do Dakson Chaves Cruz, mantidas e v
 
 | Plugin | Skills |
 | --- | --- |
-| **dev** | `bug-root-cause`, `feature-to-pr`, `prioritized-code-review`, `codebase-security-audit`, `mcp-preflight-check`, `plugin-security-audit`, `go-for-node-java-devs`, `flowbrief` |
+| **dev** | `bug-root-cause`, `feature-to-pr`, `prioritized-code-review`, `codebase-security-audit`, `mcp-preflight-check`, `plugin-security-audit`, `go-for-node-java-devs`, `flowbrief`, `archbrief` |
 | **fiscal-br** | `nfe-sefaz-integration`, `nfse-nacional-integration`, `cte-mdfe-integration`, `esocial-dev-integration`, `cnpj-alfanumerico-audit`, `cnab-remessa-retorno` |
 | **dia-a-dia** | `irpf-organizador`, `mei-assistente`, `vendedor-marketplace-br`, `plano-de-aula-bncc`, `plano-estudos-concurso`, `redacao-enem-corretor`, `tcc-para-artigo` |
 
